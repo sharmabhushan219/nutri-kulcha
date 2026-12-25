@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { AddressInfo } from "node:net";
+
+import { createAppServer } from "../../src/core/http/server.js";
+
+test("HTTP server handles requests correctly", async () => {
+  const server = createAppServer();
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  try {
+    const address = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const healthResponse = await fetch(`${baseUrl}/health`);
+    assert.equal(healthResponse.status, 200);
+    assert.deepEqual(await healthResponse.json(), {
+      status: "ok",
+      service: "nutri-kulcha-api"
+    });
+
+    const productsResponse = await fetch(
+      `${baseUrl}/api/v1/products`
+    );
+    assert.equal(productsResponse.status, 200);
+
+    const productResponse = await fetch(
+      `${baseUrl}/api/v1/products/123`
+    );
+    assert.equal(productResponse.status, 200);
+    assert.deepEqual(await productResponse.json(), {
+      message: "Product details endpoint",
+      productId: "123"
+    });
+
+    const missingResponse = await fetch(`${baseUrl}/unknown`);
+    assert.equal(missingResponse.status, 404);
+
+    const methodResponse = await fetch(`${baseUrl}/health`, {
+      method: "POST"
+    });
+    assert.equal(methodResponse.status, 405);
+    assert.equal(methodResponse.headers.get("allow"), "GET");
+  } finally {
+    server.closeAllConnections();
+
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+  }
+});

@@ -38,7 +38,7 @@ export async function readJsonBody(
   let totalBytes = 0;
   let tooLarge = false;
 
-  for await (const chunk of request) {
+  for await (const chunk of  request.iterator({ destroyOnReturn: false })) {
     const buffer = Buffer.isBuffer(chunk)
       ? chunk
       : Buffer.from(chunk);
@@ -47,7 +47,7 @@ export async function readJsonBody(
 
     if (totalBytes > maxBytes) {
       tooLarge = true;
-      continue;
+      break;
     }
 
     chunks.push(buffer);

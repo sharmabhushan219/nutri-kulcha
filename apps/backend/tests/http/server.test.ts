@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { request as httpRequest } from "node:http";
 import test from "node:test";
 import type { AddressInfo } from "node:net";
 
@@ -45,6 +46,31 @@ test("HTTP server handles requests correctly", async () => {
     });
     assert.equal(methodResponse.status, 405);
     assert.equal(methodResponse.headers.get("allow"), "GET");
+    const oversizedRequest = httpRequest({
+      hostname: "127.0.0.1",
+      port: address.port,
+      path: "/api/v1/test-body",
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Transfer-Encoding": "chunked"
+      }
+    });
+    let responseStatusCode: number | undefined;
+    let responseConnection: string | undefined;
+    let responseReceived = false;
+
+    const respnsePromise = new Promise<void>((resolve, reject)=>{
+      oversizedRequest.once("response", (response:any) => {
+        responseReceived = true;
+        responseStatusCode = response.statusCode;
+        responseConnection = response.headers["connection"];
+        
+        response.resume();
+        response.once("end", resolve);
+      })
+      oversizedRequest.once("error", reject)
+    })
   } finally {
     server.closeAllConnections();
 

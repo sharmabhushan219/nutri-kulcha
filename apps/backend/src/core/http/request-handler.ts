@@ -75,6 +75,9 @@ export function createRequestHandler(router: Router) {
           !response.headersSent &&
           !response.writableEnded
       ) {
+          if (error.statusCode === 413) {
+            response.shouldKeepAlive = false;
+          }
           response.statusCode = error.statusCode;
 
           response.setHeader(

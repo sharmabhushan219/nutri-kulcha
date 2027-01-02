@@ -75,17 +75,34 @@ test("HTTP server handles requests correctly", async () => {
       })
       oversizedRequest.once("error", reject);
     });
+    const responseStartedPromise = new Promise<void>((resolve) => {
+      oversizedRequest.once("response", () => {
+        resolve();
+      });
+    });
     while (
       chunksSent < maxChunks && !responseReceived
     ) {
       let canContinue = oversizedRequest.write(chunk);
       chunksSent++;
       if (!canContinue) {
-        await new Promise<void>((resolve) => {
+        const drainPromise = new Promise<void>((resolve) => {
           oversizedRequest.once("drain", resolve);
         });
+        await Promise.race([
+          drainPromise,
+          responseStartedPromise
+        ]);
       }
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 10);
+      });
     };
+    if (!responseReceived) {
+      oversizedRequest.end();
+    }
+    await responsePromise;
+
   } finally {
     server.closeAllConnections();
 

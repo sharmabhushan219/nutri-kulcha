@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
 import test from "node:test";
 import type { AddressInfo } from "node:net";
+import { Buffer } from "node:buffer";
 
 import { createAppServer } from "../../src/core/http/server.js";
 
@@ -60,17 +61,31 @@ test("HTTP server handles requests correctly", async () => {
     let responseConnection: string | undefined;
     let responseReceived = false;
 
-    const respnsePromise = new Promise<void>((resolve, reject)=>{
-      oversizedRequest.once("response", (response:any) => {
+    const chunk = Buffer.alloc(64 * 1024, "a");
+    let chunksSent = 0;
+    const maxChunks = 32;
+    const responsePromise = new Promise<void>((resolve, reject) => {
+      oversizedRequest.once("response", (response) => {
         responseReceived = true;
         responseStatusCode = response.statusCode;
         responseConnection = response.headers["connection"];
-        
+
         response.resume();
         response.once("end", resolve);
       })
-      oversizedRequest.once("error", reject)
-    })
+      oversizedRequest.once("error", reject);
+    });
+    while (
+      chunksSent < maxChunks && !responseReceived
+    ) {
+      let canContinue = oversizedRequest.write(chunk);
+      chunksSent++;
+      if (!canContinue) {
+        await new Promise<void>((resolve) => {
+          oversizedRequest.once("drain", resolve);
+        });
+      }
+    };
   } finally {
     server.closeAllConnections();
 
